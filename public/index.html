@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智慧健康日誌與風險評估系統</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; max-width: 900px; margin: 0 auto; padding: 20px; background-color: #f0f2f5; }
+        h1, h2 { color: #1a1a1a; text-align: center; }
+        .container { display: grid; grid-template-columns: 1fr; gap: 20px; }
+        .card { background: white; padding: 25px; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.05); }
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; color: #444; }
+        input[type="number"], input[type="date"] { width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 6px; box-sizing: border-box; font-size: 14px; }
+        button { width: 100%; background-color: #007bff; color: white; border: none; padding: 12px; border-radius: 6px; cursor: pointer; font-size: 16px; font-weight: bold; transition: 0.2s; }
+        button:hover { background-color: #0056b3; }
+        .result-box { text-align: center; margin-top: 20px; padding: 15px; border-radius: 8px; background: #f8f9fa; display: none; }
+        .badge { display: inline-block; padding: 8px 16px; border-radius: 20px; color: white; font-weight: bold; font-size: 18px; margin-top: 5px; }
+        .bg-low { background-color: #28a745; }
+        .bg-medium { background-color: #ffc107; color: #212529; }
+        .bg-high { background-color: #dc3545; }
+        .table-responsive { overflow-x: auto; max-height: 400px; }
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+        th, td { border: 1px solid #dee2e6; padding: 12px; text-align: center; }
+        th { background-color: #e9ecef; color: #495057; position: sticky; top: 0; }
+        tr:nth-child(even) { background-color: #f8f9fa; }
+    </style>
+</head>
+<body>
+
+    <h1>🏥 智慧健康日誌與風險評估系統 (項目A)</h1>
+
+    <div class="container">
+        <div class="card">
+            <h2>✍️ 記錄今日健康數據</h2>
+            <form id="healthForm">
+                <div class="form-group">
+                    <label>紀錄日期：</label>
+                    <input type="date" id="logDate" required>
+                </div>
+                <div class="form-group">
+                    <label>睡眠時數 (小時)：</label>
+                    <input type="number" id="sleepHours" step="0.1" min="0" max="24" required placeholder="例如: 7.5">
+                </div>
+                <div class="form-group">
+                    <label>當日步數：</label>
+                    <input type="number" id="steps" min="0" required placeholder="例如: 8000">
+                </div>
+                <div class="form-group">
+                    <label>心情分數 (1 ~ 10分)：</label>
+                    <input type="number" id="moodScore" min="1" max="10" required placeholder="請填 1 到 10">
+                </div>
+                <button type="submit">送出並自動評估風險</button>
+            </form>
+
+            <div id="resultBox" class="result-box">
+                <strong>🔍 決策樹即時風險評估：</strong><br>
+                <div id="riskBadge" class="badge">評估中...</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>📊 歷史健康日誌 (過去90天種子資料)</h2>
+            <div class="table-responsive">
+                <table id="logsTable">
+                    <thead>
+                        <tr>
+                            <th>日期</th>
+                            <th>睡眠時數</th>
+                            <th>當日步數</th>
+                            <th>心情分數</th>
+                            <th>AI 決策樹風險等級</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 自動把今天日期設為預設值
+        document.getElementById('logDate').value = new Date().toISOString().split('T')[0];
+
+        // 網頁一打開，立刻去跟後端拿那90天資料
+        window.addEventListener('DOMContentLoaded', loadHealthLogs);
+
+        async function loadHealthLogs() {
+            try {
+                const response = await fetch('/health-logs');
+                const data = await response.json();
+                const tbody = document.querySelector('#logsTable tbody');
+                tbody.innerHTML = '';
+
+                data.forEach(log => {
+                    let badgeColor = 'bg-low';
+                    if (log.risk_level === '中風險') badgeColor = 'bg-medium';
+                    if (log.risk_level === '高風險') badgeColor = 'bg-high';
+
+                    const tr = document.createElement('tr');
+                    tr.innerHTML = `
+                        <td>${log.log_date}</td>
+                        <td>${log.sleep_hours} 小時</td>
+                        <td>${log.steps} 步</td>
+                        <td>${log.mood_score} 分</td>
+                        <td><span class="badge ${badgeColor}" style="font-size:12px; padding:3px 8px; margin:0;">${log.risk_level || '未評估'}</span></td>
+                    `;
+                    tbody.appendChild(tr);
+                });
+            } catch (error) {
+                console.error('無法讀取歷史紀錄:', error);
+            }
+        }
+
+        // 當使用者按送出按鈕時
+        document.getElementById('healthForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            const log_date = document.getElementById('logDate').value;
+            const sleep_hours = document.getElementById('sleepHours').value;
+            const steps = document.getElementById('steps').value;
+            const mood_score = document.getElementById('moodScore').value;
+
+            try {
+                // 送到後端 POST /health-logs
+                const response = await fetch('/health-logs', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ log_date, sleep_hours, steps, mood_score })
+                });
+
+                const result = await response.json();
+
+                // 秀出絢麗的風險等級徽章
+                const resultBox = document.getElementById('resultBox');
+                const riskBadge = document.getElementById('riskBadge');
+                
+                riskBadge.innerText = result.risk_level;
+                riskBadge.className = 'badge'; // 重設顏色
+                
+                if (result.risk_level === '低風險') riskBadge.classList.add('bg-low');
+                if (result.risk_level === '中風險') riskBadge.classList.add('bg-medium');
+                if (result.risk_level === '高風險') riskBadge.classList.add('bg-high');
+
+                resultBox.style.display = 'block';
+
+                // 重新刷新歷史紀錄表格，讓剛新增的馬上排在最前面
+                loadHealthLogs();
+
+            } catch (error) {
+                alert('連線失敗，請檢查後端 Express 有沒有啟動！');
+            }
+        });
+    </script>
+</body>
+</html>
